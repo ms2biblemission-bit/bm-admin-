@@ -1,9 +1,9 @@
 {
   "name": "BMMS Admin App",
   "short_name": "BMMS Admin",
-  "id": "/bm-admin/",
-  "start_url": "/bm-admin/",
-  "scope": "/bm-admin/",
+  "id": "/bm-admin-/",
+  "start_url": "/bm-admin-/",
+  "scope": "/bm-admin-/",
   "display": "standalone",
   "background_color": "#FFF8E1",
   "theme_color": "#1a237e",
