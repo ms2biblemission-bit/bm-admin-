@@ -1,11 +1,10 @@
-const CACHE = 'bm-admin-v3';
+const CACHE = 'bm-admin-v4';
 const FILES = [
   './',
   './index.html',
   './admin-manifest.json',
   './admin-icon-192.png',
-  './admin-icon-512.png',
-  './admin-splash.jpg'
+  './admin-icon-512.png'
 ];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
