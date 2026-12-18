@@ -220,5 +220,44 @@ function adminDelVoiceSing(id){
 checkMagicLink();
 loadInitial();renderAll();
 </script>
+<script>
+/* ===== యాడ్ చేసింది ఇదొక్కటే: ఎవరు ఏ మొబైల్ లో సేవ్ చేసినా అందరికీ వెళ్ళడం ===== */
+(function(){
+var FB='https://mahima-sannidhi-default-rtdb.firebaseio.com/';
+var TYPES=['songs','books','vakyam','kathalu','videos','voice','bommalu','gallery','prarthana'];
+function keyOf(x){return (x.title||'')+'|'+(x.desc||'')+'|'+JSON.stringify(x.pages||[]);}
+async function pushFB(type,arr){
+  if(!arr||!arr.length)return;
+  try{
+    await fetch(FB+'sync/bmms_'+type+'.json',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(arr)});
+    if(type==='songs')await fetch(FB+'songs.json',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(arr)});
+    if(type==='books')await fetch(FB+'books.json',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(arr)});
+  }catch(e){}
+}
+var oldSetArr=setArr;
+setArr=function(type,arr){oldSetArr(type,arr);if(TYPES.indexOf(type)>=0)pushFB(type,arr);};
+async function pullFB(){
+  for(var i=0;i<TYPES.length;i++){
+    var type=TYPES[i];
+    try{
+      var r=await fetch(FB+'sync/bmms_'+type+'.json');
+      var remote=r.ok?await r.json():null;
+      var local=getArr(type);
+      if(remote&&remote.length){
+        var seen={},merged=[];
+        remote.concat(local).forEach(function(x){var k=keyOf(x);if(!seen[k]){seen[k]=1;merged.push(x);}});
+        oldSetArr(type,merged);
+        if(merged.length!==remote.length)pushFB(type,merged);
+      }else if(local.length){
+        pushFB(type,local);
+      }
+    }catch(e){}
+  }
+  try{renderAll();}catch(e){}
+}
+setTimeout(pullFB,1500);
+setInterval(pullFB,30000);
+})();
+</script>
 <script>if('serviceWorker' in navigator){navigator.serviceWorker.register('sw-admin.js')}</script>
 </body></html>
