@@ -273,24 +273,28 @@ async function sosReplyAdmin(code){
   if(!msg){alert('రిప్లై రాయండి అండీ');return;}
   var time=new Date().toLocaleString('te-IN',{day:'numeric',month:'short',hour:'numeric',minute:'numeric',hour12:true});
   var m={userCode:code,userName:'Admin',msg:msg,time:time,from:'admin',ts:Date.now()};
-  var id=sosHash(code+'|'+time+'|'+msg+'|admin');
+  var id='a'+Date.now()+'_'+Math.random().toString(36).slice(2,8);
   try{
-    await fetch(SOS_FB+'/messages/'+id+'.json',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(m)});
+    var r=await fetch(SOS_FB+'/messages/'+id+'.json',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(m)});
+    if(!r.ok){alert('❌ Firebase ఆపేసింది అండీ - ఈ ఫోటో పంపండి');return;}
     try{await fetch('https://ntfy.sh/ms2-mahima-sannidhi-chat-2026',{method:'POST',body:'ADMIN_REPLY_'+code+'|'+msg.replace(/\|/g,' ')+'|'+time});}catch(e){}
     alert('✅ రిప్లై వెళ్ళింది! వారి SOS లో కనబడుతుంది');
-  }catch(e){alert('❌ ఇంటర్నెట్ చూడండి అండీ');}
+  }catch(e){alert('❌ ఇంటర్నెట్ లేదు అండీ - ఇంటర్నెట్ ఆన్ చేసి మళ్ళీ పంపండి');return;}
   renderSosAdmin();
 }
 async function sosBlockAdmin(code,block){
   if(!confirm(block?'వీరిని బ్లాక్ చేయాలా?':'వీరిని అన్ బ్లాక్ చేయాలా?'))return;
   try{
-    await fetch(SOS_FB+'/state/blocked/'+code+'.json',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(block)});
+    var r=await fetch(SOS_FB+'/state/blocked/'+code+'.json',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(block)});
+    if(!r.ok){alert('❌ Firebase ఆపేసింది అండీ');return;}
     alert(block?'🚫 బ్లాక్ అయ్యారు':'✅ అన్ బ్లాక్ అయ్యారు');
   }catch(e){alert('❌ ఇంటర్నెట్ చూడండి అండీ');}
   renderSosAdmin();
 }
 setInterval(function(){
   var tab=document.getElementById('tab-sos');
+  var a=document.activeElement;
+  if(a&&a.id&&a.id.indexOf('sosReply-')===0)return;
   if(tab&&tab.classList.contains('show'))renderSosAdmin();
 },8000);
 </script>
