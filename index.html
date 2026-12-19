@@ -221,18 +221,34 @@ checkMagicLink();
 loadInitial();renderAll();
 </script>
 <script>
-/* ===== యాడ్ చేసింది ఇదొక్కటే: ఎవరు ఏ మొబైల్ లో సేవ్ చేసినా అందరికీ వెళ్ళడం ===== */
+/* ===== సెట్ చేసింది: ఎవరు ఏ మొబైల్ లో సేవ్ చేసినా అందరికీ వెళ్ళడం ===== */
 (function(){
 var FB='https://mahima-sannidhi-default-rtdb.firebaseio.com/';
 var TYPES=['songs','books','vakyam','kathalu','videos','voice','bommalu','gallery','prarthana'];
-function keyOf(x){return (x.title||'')+'|'+(x.desc||'')+'|'+JSON.stringify(x.pages||[]);}
+var box=document.createElement('div');
+box.style.cssText='position:fixed;left:10px;right:10px;bottom:10px;z-index:9999;background:#222;color:#fff;padding:12px;border-radius:12px;text-align:center;font-weight:bold';
+box.textContent='⏳ పాటలు Firebase కి పంపుతున్నాం...';
+document.body.appendChild(box);
+function norm(t){return String(t||'').toLowerCase().replace(/[^a-z0-9\u0c00-\u0c7f]/g,'');}
+function mergeSongs(remote,local){
+  var map={};
+  (remote||[]).concat(local||[]).forEach(function(x){
+    if(!x||!x.title)return;
+    var k=norm(x.title);
+    if(!map[k])map[k]=x;
+    else if(String(x.desc||'').length>String(map[k].desc||'').length)map[k]=x;
+  });
+  return Object.values(map);
+}
 async function pushFB(type,arr){
-  if(!arr||!arr.length)return;
+  if(!arr||!arr.length)return false;
   try{
-    await fetch(FB+'sync/bmms_'+type+'.json',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(arr)});
-    if(type==='songs')await fetch(FB+'songs.json',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(arr)});
-    if(type==='books')await fetch(FB+'books.json',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(arr)});
-  }catch(e){}
+    var r=await fetch(FB+'sync/bmms_'+type+'.json',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(arr)});
+    var ok=r.ok;
+    if(type==='songs'){var r2=await fetch(FB+'songs.json',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(arr)});ok=ok&&r2.ok;}
+    if(type==='books'){var r3=await fetch(FB+'books.json',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(arr)});ok=ok&&r3.ok;}
+    return ok;
+  }catch(e){return false;}
 }
 var oldSetArr=setArr;
 setArr=function(type,arr){oldSetArr(type,arr);if(TYPES.indexOf(type)>=0)pushFB(type,arr);};
@@ -240,18 +256,27 @@ async function pullFB(){
   for(var i=0;i<TYPES.length;i++){
     var type=TYPES[i];
     try{
-      var r=await fetch(FB+'sync/bmms_'+type+'.json');
+      var r=await fetch(FB+'sync/bmms_'+type+'.json?v='+Date.now());
       var remote=r.ok?await r.json():null;
       var local=getArr(type);
-      if(remote&&remote.length){
-        var seen={},merged=[];
-        remote.concat(local).forEach(function(x){var k=keyOf(x);if(!seen[k]){seen[k]=1;merged.push(x);}});
-        oldSetArr(type,merged);
-        if(merged.length!==remote.length)pushFB(type,merged);
-      }else if(local.length){
-        pushFB(type,local);
+      var merged;
+      if(type==='songs')merged=mergeSongs(remote,local);
+      else{
+        var seen={},all=[];
+        (remote||[]).concat(local||[]).forEach(function(x){var k=(x.title||'')+'|'+(x.desc||'');if(!seen[k]){seen[k]=1;all.push(x);}});
+        merged=all;
       }
-    }catch(e){}
+      if(merged.length){
+        oldSetArr(type,merged);
+        var ok=await pushFB(type,merged);
+        if(type==='songs'){
+          if(ok){box.style.background='#2E7D32';box.textContent='✅ '+merged.length+' పాటలు Firebase కి వెళ్ళాయి!';}
+          else{box.style.background='#C62828';box.textContent='❌ Firebase ఆపేసింది - ఈ ఫోటో పంపండి అండీ';}
+        }
+      }
+    }catch(e){
+      if(type==='songs'){box.style.background='#C62828';box.textContent='❌ ఇంటర్నెట్ లేదు - ఇంటర్నెట్ ఆన్ చేసి మళ్ళీ తెరవండి';}
+    }
   }
   try{renderAll();}catch(e){}
 }
@@ -260,4 +285,4 @@ setInterval(pullFB,30000);
 })();
 </script>
 <script>if('serviceWorker' in navigator){navigator.serviceWorker.register('sw-admin.js')}</script>
-</body></html> 
+</body></html>
