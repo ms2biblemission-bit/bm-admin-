@@ -363,4 +363,102 @@ setInterval(pullFB,30000);
 })();
 </script>
 <script>if('serviceWorker' in navigator){navigator.serviceWorker.register('sw-admin.js')}</script>
+<script>
+/* ===== Clear / Delete / Block / Unblock - అవసరమైన వాటికే ===== */
+(function(){
+var FB='https://mahima-sannidhi-default-rtdb.firebaseio.com/';
+function mkBtn(txt,bg,fn){var b=document.createElement('button');b.textContent=txt;b.style.background=bg;b.onclick=fn;return b;}
+function addBtn(tabId,id,txt,bg,fn){
+  var tab=document.getElementById(tabId);
+  if(!tab||document.getElementById(id))return;
+  var b=mkBtn(txt,bg,fn);b.id=id;tab.appendChild(b);
+}
+
+/* కింద Firebase బాక్స్ బటన్లకి అడ్డు రాకుండా: నొక్కితే పోతుంది, 6 సెకన్లకి దానంతట అదే పోతుంది */
+setInterval(function(){
+  document.querySelectorAll('body > div').forEach(function(d){
+    if(d.style.position==='fixed'&&d.textContent.indexOf('Firebase')>=0&&!d.dataset.bmHide){
+      d.dataset.bmHide='1';
+      d.style.bottom='70px';
+      d.onclick=function(){d.style.display='none';};
+      setTimeout(function(){if(d.textContent.indexOf('✅')>=0)d.style.display='none';},6000);
+    }
+  });
+},1000);
+document.body.style.paddingBottom='90px';
+
+/* 1) ప్రార్థన పోస్ట్ లు: Clear All - అందరికీ పోతుంది */
+addBtn('tab-prarthana','bmClearPrarthana','🧹 ప్రార్థన పోస్ట్ లు అంతా Clear - అందరికీ పోతుంది','#222',async function(){
+  if(!confirm('ప్రార్థన పోస్ట్ లు అంతా అందరికీ Clear చేయాలా అండీ?'))return;
+  if(!confirm('మళ్ళీ అడుగుతున్నాను అండీ, ఖచ్చితంగా Clear చేయాలా?'))return;
+  localStorage.setItem('bmms_prarthana','[]');
+  localStorage.setItem('bm_prarthana_cleared',String(Date.now()));
+  await fetch(FB+'sync/bmms_prarthana.json',{method:'PUT',headers:{'Content-Type':'application/json'},body:'[]'});
+  await fetch(FB+'sync/prarthana_cleared.json',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(Date.now())});
+  alert('✅ Clear అయ్యింది!');
+  if(window.renderAll)renderAll();
+});
+/* వేరే మొబైల్ లో Clear చేస్తే ఈ మొబైల్ లో కూడా పోయేలా */
+(async function(){
+  try{
+    var r=await fetch(FB+'sync/prarthana_cleared.json?v='+Date.now());
+    var t=r.ok?await r.json():null;
+    var mine=parseInt(localStorage.getItem('bm_prarthana_cleared')||'0');
+    if(t&&t>mine){
+      localStorage.setItem('bm_prarthana_cleared',String(t));
+      localStorage.setItem('bmms_prarthana','[]');
+      if(window.renderAll)renderAll();
+    }
+  }catch(e){}
+})();
+
+/* 2) ప్రార్థన కంట్రోల్: Clear అందరికీ + ప్రతి మనిషికి Block/Unblock */
+window.prayerClearAll=async function(){
+  if(!confirm('అందరికీ మొత్తం క్లియర్ చేయాలా అండీ?'))return;
+  if(!confirm('మళ్ళీ అడుగుతున్నాను అండీ, ఖచ్చితంగా Clear చేయాలా?'))return;
+  prayerMsgs=[];localStorage.setItem('ms_prayer_msgs2','[]');
+  try{await fetch('https://ntfy.sh/ms2-prayer-chat-2026',{method:'POST',body:'PRAYER_CLEAR_ALL'});}catch(e){}
+  try{await fetch(FB+'prayerChat/messages.json',{method:'DELETE'});}catch(e){}
+  prayerRenderAdmin();alert('✅ అందరికీ Clear అయ్యింది!');
+};
+setInterval(function(){
+  if(!window.prayerMsgs)return;
+  document.querySelectorAll('#prayerAdminList .item').forEach(function(el,i){
+    if(el.querySelector('.bmPBlock'))return;
+    var m=prayerMsgs[i];if(!m||!m.code)return;
+    var b=mkBtn('🚫 Block / ✅ Unblock','#6a1b9a',async function(){
+      var block=confirm('OK నొక్కితే Block, Cancel నొక్కితే Unblock అండీ');
+      await fetch(FB+'prayerChat/state/blocked/'+m.code+'.json',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(block)});
+      try{await fetch('https://ntfy.sh/ms2-prayer-chat-2026',{method:'POST',body:(block?'PRAYER_BLOCK_':'PRAYER_UNBLOCK_')+m.code});}catch(e){}
+      alert(block?'🚫 Block అయ్యారు':'✅ Unblock అయ్యారు');
+    });
+    b.className='bmPBlock';el.appendChild(b);
+  });
+},2000);
+
+/* 3) SOS / Admin Chat: Clear All + ఒక్క మనిషి చాట్ Delete */
+addBtn('tab-sos','bmClearSos','🧹 SOS / Admin Chat అంతా Clear - అందరికీ పోతుంది','#222',async function(){
+  if(!confirm('SOS / Admin Chat అంతా అందరికీ Clear చేయాలా అండీ?'))return;
+  if(!confirm('మళ్ళీ అడుగుతున్నాను అండీ, ఖచ్చితంగా Clear చేయాలా?'))return;
+  var r=await fetch(FB+'sosChat/messages.json',{method:'DELETE'});
+  alert(r.ok?'✅ Clear అయ్యింది!':'❌ ఇంటర్నెట్ చూడండి అండీ');
+  if(window.renderSosAdmin)renderSosAdmin();
+});
+setInterval(function(){
+  document.querySelectorAll('#sosList input[id^="sosReply-"]').forEach(function(inp){
+    if(inp.parentNode.querySelector('.bmDelChat'))return;
+    var code=inp.id.replace('sosReply-','');
+    var d=mkBtn('🗑️ ఈ మనిషి చాట్ మాత్రమే Delete','#6a1b9a',async function(){
+      if(!confirm('ఈ మనిషి చాట్ మాత్రమే Delete చేయాలా అండీ?'))return;
+      var r=await fetch(FB+'sosChat/messages.json?v='+Date.now());
+      var data=r.ok?await r.json():null;
+      if(data){for(var k in data){if(data[k]&&data[k].userCode===code){await fetch(FB+'sosChat/messages/'+k+'.json',{method:'DELETE'});}}}
+      alert('✅ Delete అయ్యింది!');
+      if(window.renderSosAdmin)renderSosAdmin();
+    });
+    d.className='bmDelChat';inp.parentNode.appendChild(d);
+  });
+},2000);
+})();
+</script>
 </body></html>
