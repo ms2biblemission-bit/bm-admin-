@@ -1,10 +1,11 @@
-const CACHE = 'bm-admin-v5';
+const CACHE = 'bm-admin-v6';
 const FILES = [
   './',
   './index.html',
   './admin-manifest.json',
   './admin-icon-192.png',
-  './admin-icon-512.png'
+  './admin-icon-512.png',
+  './admin-splash.jpg'
 ];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(async c => {
@@ -12,9 +13,15 @@ self.addEventListener('install', e => {
   }).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(keys => Promise.all(keys.map(k => { if (k !== CACHE) return caches.delete(k); }))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then(keys => Promise.all(keys.map(k => {
+    if (k.indexOf('bm-admin-') === 0 && k !== CACHE) return caches.delete(k);
+  }))).then(() => self.clients.claim()));
 });
 self.addEventListener('fetch', e => {
+  if (e.request.method !== 'GET') return;
+  if (e.request.url.indexOf('firebaseio.com') >= 0) return;
+  if (e.request.url.indexOf('ntfy.sh') >= 0) return;
+  if (e.request.url.indexOf('script.google.com') >= 0) return;
   if (e.request.mode === 'navigate') {
     e.respondWith(fetch(e.request).then(r => {
       if (r.ok) {
