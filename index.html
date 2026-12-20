@@ -461,4 +461,112 @@ setInterval(function(){
 },2000);
 })();
 </script>
+<script>
+/* ===== షెడ్యూల్ సరిచేత: ప్రార్థన టైమ్ + మెసేజ్ షెడ్యూల్ ===== */
+(function(){
+var FB='https://mahima-sannidhi-default-rtdb.firebaseio.com/';
+function esc(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+
+/* 1) ప్రార్థన షెడ్యూల్ Firebase కి కూడా పంపు */
+async function pushPrayerSched(t){
+  if(!t)return;
+  var paths=['prayerChat/state/schedule','prayerChat/schedule','prayerSchedule','sync/prayer_sched'];
+  for(var i=0;i<paths.length;i++){
+    try{await fetch(FB+paths[i]+'.json',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(t)});}catch(e){}
+  }
+}
+var oldSet=window.prayerSetSched;
+window.prayerSetSched=function(){
+  var t=document.getElementById('prayerSchedInput').value.trim();
+  if(!t){alert('టైమ్ రాయండి అండీ - ఉదా: రాత్రి 7:45');return;}
+  if(oldSet)oldSet();
+  pushPrayerSched(t);
+};
+/* ఇప్పటికే పెట్టిన 7:45 ని కూడా పంపేయి */
+setTimeout(function(){
+  var t=localStorage.getItem('ms_prayer_sched')||'';
+  if(t)pushPrayerSched(t);
+},2000);
+
+/* 2) మెసేజ్ షెడ్యూల్ పెట్టె - ప్రార్థన కంట్రోల్ లోపలే */
+function addBox(){
+  var tab=document.getElementById('tab-prayerAdmin');
+  if(!tab||document.getElementById('bmMsgSched'))return;
+  var d=document.createElement('div');
+  d.id='bmMsgSched';
+  d.innerHTML='<h3 style="margin-top:18px">🕒 మెసేజ్ షెడ్యూల్ - అందరికీ</h3>'
+    +'<p class="small">టైటిల్, మెసేజ్, టైమ్ పెట్టండి. ఆ టైమ్ కి, లేదా టైమ్ దాటినా యాప్ ఓపెన్ చేసిన వెంటనే, అందరికీ వెళ్తుంది 🙏</p>'
+    +'<input id="bmSchedTitle" placeholder="📖 టైటిల్ - ఉదా: ఈ రోజు వాక్యం">'
+    +'<textarea id="bmSchedMsg" rows="4" placeholder="✝️ మెసేజ్ ఇక్కడ రాయండి..."></textarea>'
+    +'<input id="bmSchedTime" type="datetime-local">'
+    +'<button id="bmSchedAdd" style="background:#0B3D2E">➕ షెడ్యూల్ పెట్టండి</button>'
+    +'<h3 style="margin-top:12px">⏳ పెండింగ్ లో ఉన్నవి</h3><div id="bmSchedList">లోడ్ అవుతోంది...</div>';
+  tab.appendChild(d);
+  document.getElementById('bmSchedAdd').onclick=addSched;
+  renderSched();checkDue();
+}
+async function getScheds(){
+  try{var r=await fetch(FB+'schedules.json?v='+Date.now());var data=r.ok?await r.json():null;return data||{};}catch(e){return null;}
+}
+async function renderSched(){
+  var el=document.getElementById('bmSchedList');if(!el)return;
+  var data=await getScheds();
+  if(data===null){el.innerHTML='<p class="small">❌ ఇంటర్నెట్ లేదు</p>';return;}
+  var ids=Object.keys(data);
+  if(!ids.length){el.innerHTML='<p class="small">📭 పెండింగ్ ఏమీ లేవు!</p>';return;}
+  el.innerHTML=ids.map(function(id){
+    var s=data[id];
+    return '<div class="item"><b>'+esc(s.title)+'</b><br><span class="small">🕒 '+esc(String(s.time||'').replace('T',' '))+'</span><br>'+esc(String(s.message||'').slice(0,120))
+      +'<br><button class="del" data-del="'+id+'">🗑️ రద్దు చేయి</button></div>';
+  }).join('');
+  el.querySelectorAll('[data-del]').forEach(function(b){
+    b.onclick=async function(){
+      if(!confirm('ఈ షెడ్యూల్ రద్దు చేయాలా అండీ? అందరి మొబైళ్లలోనూ పోతుంది.'))return;
+      await fetch(FB+'schedules/'+b.dataset.del+'.json',{method:'DELETE'});
+      renderSched();
+    };
+  });
+}
+async function addSched(){
+  var t=document.getElementById('bmSchedTitle').value.trim();
+  var m=document.getElementById('bmSchedMsg').value.trim();
+  var tm=document.getElementById('bmSchedTime').value;
+  if(!t||!m||!tm){alert('దయచేసి అన్నీ నింపండి అండీ!');return;}
+  try{
+    var r=await fetch(FB+'schedules.json',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title:t,message:m,time:tm})});
+    if(!r.ok){alert('❌ Firebase ఆపేసింది అండీ - ఫోటో పంపండి');return;}
+  }catch(e){alert('❌ ఇంటర్నెట్ లేదు అండీ');return;}
+  document.getElementById('bmSchedTitle').value='';
+  document.getElementById('bmSchedMsg').value='';
+  document.getElementById('bmSchedTime').value='';
+  alert('✅ షెడ్యూల్ పెట్టారు! టైమ్ కి అందరికీ వెళ్తుంది 🙏');
+  renderSched();checkDue();
+}
+var checking=false;
+async function checkDue(){
+  if(checking)return;checking=true;
+  var data=await getScheds();
+  if(data){
+    var now=Date.now(),sent=0;
+    for(var id in data){
+      var s=data[id];
+      if(new Date(s.time).getTime()<=now){
+        var chk=await fetch(FB+'schedules/'+id+'.json?v='+Date.now());
+        if(!(await chk.json()))continue;
+        await fetch(FB+'schedules/'+id+'.json',{method:'DELETE'});
+        await fetch(FB+'posts.json',{method:'POST',headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({title:s.title,content:s.message,date:new Date().toLocaleDateString('en-GB'),time:Date.now()})});
+        sent++;
+      }
+    }
+    if(sent)alert('✅ టైమ్ అయిన '+sent+' మెసేజ్ అందరికీ వెళ్ళింది!');
+    renderSched();
+  }
+  checking=false;
+}
+setInterval(function(){addBox();},1000);
+setInterval(checkDue,30000);
+addBox();
+})();
+</script>
 </body></html>
