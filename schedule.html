@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>షెడ్యూల్ - మహిమ సన్నిధి</title>
+<style>
+body{font-family:sans-serif;background:#E8F5E9;margin:0;padding:15px}
+h2{color:#0B3D2E;text-align:center}
+.box{background:white;padding:15px;border-radius:14px;margin-bottom:15px;box-shadow:0 2px 8px rgba(0,0,0,.1)}
+input,textarea{width:100%;padding:12px;margin:6px 0;border:1px solid #ccc;border-radius:10px;font-size:16px;box-sizing:border-box}
+button{background:#0B3D2E;color:white;border:none;padding:12px;border-radius:30px;font-weight:bold;width:100%;font-size:16px;cursor:pointer}
+.item{border-bottom:1px solid #eee;padding:10px 0}
+.small{color:gray;font-size:13px}
+.del{background:#666;margin-top:6px}
+</style>
+</head>
+<body>
+<h2>🕒 షెడ్యూల్ - మరనాత ✝️</h2>
+<div class="box">
+<input id="sTitle" placeholder="📖 టైటిల్ - ఉదా: ఈ రోజు వాక్య మహిమ">
+<textarea id="sMsg" rows="4" placeholder="✝️ మెసేజ్ ఇక్కడ రాయండి..."></textarea>
+<input id="sTime" type="datetime-local">
+<button onclick="addSchedule()">➕ షెడ్యూల్ పెట్టండి</button>
+<div style="font-size:13px;color:gray;margin-top:8px;text-align:center">టైమ్ దాటిపోయినా - సైట్ ఓపెన్ చేసిన వెంటనే - అందరికీ పంపబడుతుంది!</div>
+</div>
+<div class="box"><h3>⏳ పెండింగ్ లో ఉన్నవి</h3><div id="pending">లోడ్ అవుతోంది...</div></div>
+<div class="box"><a href="index.html" style="display:block;text-align:center;text-decoration:none;font-weight:bold;color:#0B3D2E">⬅️ హోమ్ కి వెళ్ళండి</a></div>
+<script>
+const FB='https://mahima-sannidhi-default-rtdb.firebaseio.com';
+function getSched(){ try{return JSON.parse(localStorage.getItem('schedules')||'[]')}catch(e){return []} }
+function saveSched(a){ localStorage.setItem('schedules', JSON.stringify(a)) }
+function getPosts(){ try{return JSON.parse(localStorage.getItem('posts')||'[]')}catch(e){return []} }
+function esc(s){ return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+// Firebase తో సరిచూసుకో: కొత్తవి తెచ్చుకో, రద్దు అయినవి ఈ మొబైల్ నుండీ తీసేయి
+async function syncFromFirebase(){
+  try{
+    let r=await fetch(FB+'/schedules.json');
+    let data=await r.json();
+    let list=getSched();
+    if(!data){
+      // Firebase లో ఏమీ లేవు = అన్నీ రద్దు/పంపబడ్డాయి, fid ఉన్నవి తీసేయి
+      list=list.filter(x=>!x.fid);
+      saveSched(list);
+      return;
+    }
+    // Firebase లో లేని fid వాటిని తీసేయి (వేరే మొబైల్ లో రద్దు అయినవి)
+    list=list.filter(x=>!x.fid || data[x.fid]);
+    Object.keys(data).forEach(id=>{
+      let s=data[id];
+      if(!list.some(x=>x.fid===id)) list.push({fid:id,title:s.title,message:s.message,time:s.time});
+    });
+    saveSched(list);
+  }catch(e){}
+}
+
+let sending=false;
+async function checkAndSendLate(){
+  if(sending) return;
+  sending=true;
+  await syncFromFirebase();
+  let list=getSched();
+  let now=new Date().getTime();
+  let posts=getPosts();
+  let remaining=[];
+  let sent=0;
+  for(let s of list){
+    let t=new Date(s.time).getTime();
+    if(t<=now){
+      // పంపే ముందు Firebase లో ఇంకా ఉందా చూడు - వేరే మొబైల్ పంపేసి ఉంటే మళ్ళీ పంపకు
+      if(s.fid){
+        try{
+          let chk=await fetch(FB+'/schedules/'+s.fid+'.json');
+          let still=await chk.json();
+          if(!still) continue;
+          await fetch(FB+'/schedules/'+s.fid+'.json',{method:'DELETE'});
+        }catch(e){}
+      }
+      try{
+        await fetch(FB+'/posts.json',{method:'POST',headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({title:s.title,content:s.message,date:new Date().toLocaleDateString('en-GB'),time:Date.now()})});
+      }catch(e){}
+      posts.unshift({title:s.title,content:s.message,date:new Date().toLocaleDateString('en-GB')});
+      sent++;
+    } else {
+      remaining.push(s);
+    }
+  }
+  if(sent>0){
+    localStorage.setItem('posts',JSON.stringify(posts));
+    saveSched(remaining);
+    localStorage.setItem('lateSent',JSON.stringify({at:new Date().toISOString(),count:sent}));
+    alert('✅ మరనాత! టైమ్ దాటిన '+sent+' మెసేజ్ లు - ఇప్పుడే అందరికీ పంపబడ్డాయి!');
+  } else {
+    saveSched(remaining.length?remaining:list.filter(s=>new Date(s.time).getTime()>now));
+  }
+  sending=false;
+  render();
+}
+async function addSchedule(){
+  let t=document.getElementById('sTitle').value.trim();
+  let m=document.getElementById('sMsg').value.trim();
+  let tm=document.getElementById('sTime').value;
+  if(!t||!m||!tm){ alert('దయచేసి - అన్నీ నింపండి!'); return; }
+  let item={title:t,message:m,time:tm};
+  try{
+    let r=await fetch(FB+'/schedules.json',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(item)});
+    let d=await r.json();
+    if(d && d.name) item.fid=d.name;
+  }catch(e){}
+  let list=getSched(); list.push(item); saveSched(list);
+  document.getElementById('sTitle').value=''; document.getElementById('sMsg').value=''; document.getElementById('sTime').value='';
+  alert('✅ షెడ్యూల్ పెట్టబడింది! టైమ్ కి - లేదా - టైమ్ దాటినా - ఓపెన్ చేసిన వెంటనే - అందరికీ వెళ్తుంది!');
+  render();
+  checkAndSendLate();
+}
+async function delSched(i){
+  if(!confirm('ఈ షెడ్యూల్ రద్దు చేయమంటారా? అందరి మొబైళ్లలోనూ పోతుంది.')) return;
+  let l=getSched();
+  let s=l[i];
+  if(s && s.fid){ try{ await fetch(FB+'/schedules/'+s.fid+'.json',{method:'DELETE'}); }catch(e){} }
+  l.splice(i,1); saveSched(l); render();
+}
+function render(){
+  let l=getSched();
+  let b=document.getElementById('pending');
+  if(l.length==0){ b.innerHTML='📭 పెండింగ్ ఏమీ లేవు!'; return; }
+  b.innerHTML=l.map((s,i)=>`<div class="item"><b>${esc(s.title)}</b><div class="small">🕒 ${esc(String(s.time).replace('T',' '))}</div><div>${esc(String(s.message||'').substring(0,120))}</div><button class="del" onclick="delSched(${i})">🗑️ రద్దు చేయి</button></div>`).join('');
+}
+render();
+checkAndSendLate();
+setInterval(checkAndSendLate,30000);
+</script>
+</body>
+</html>
